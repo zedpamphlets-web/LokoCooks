@@ -8,6 +8,12 @@ export type BasketItem = {
   sides: string[];
   image_url?: string;
   /** Restaurant-specific price is already in `price`. */
+  /** Preparation shown after the name, e.g. "Grilled". */
+  prep?: string;
+  /** Which preparation / extra this line is. The server prices the line from it. */
+  option_id?: string;
+  /** "extra" = a paid extra, beverage or water line. Everything else is a food line. */
+  kind?: "meal" | "extra";
 };
 
 export async function createOrder(input: {
@@ -26,6 +32,7 @@ export async function createOrder(input: {
       meal_id: i.meal_id,
       quantity: i.quantity,
       sides: i.sides,
+      option_id: i.option_id || null,
     })),
   });
   if (error) throw error;

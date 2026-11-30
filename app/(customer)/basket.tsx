@@ -3,7 +3,6 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Photo } from "@/components/photo";
 import { EmptyState } from "@/components/empty-state";
 import { BasketSkeleton } from "@/components/skeleton";
 import { OfflineNotice } from "@/components/offline-notice";
@@ -136,30 +135,32 @@ export default function Basket() {
           <EmptyState icon="basket" color={ui.red} title="Your basket is empty" />
         ) : (
           <>
-            {basket.items.map((it, idx) => (
-              <View key={idx}>
-                <View style={s.row}>
-                  <View style={s.photo}>
-                    <Photo uri={it.image_url} name={it.name} height={80} width={86} hideLabel />
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 14 }}>
-                    <View style={s.nameRow}>
-                      <Text style={s.name} numberOfLines={1}>{it.name}</Text>
-                      <Pressable onPress={() => removeItem(idx)} hitSlop={10} accessibilityLabel={`Remove ${it.name}`}>
-                        <Ionicons name="trash-outline" size={18} color={ui.hint} />
-                      </Pressable>
+            {basket.items.map((it, idx) => {
+              const label = it.prep ? `${it.name} – ${it.prep}` : it.name;
+              return (
+                <View key={idx}>
+                  <View style={s.row}>
+                    <View style={{ flex: 1 }}>
+                      <View style={s.nameRow}>
+                        <Text style={s.name}>{label}</Text>
+                        <Pressable onPress={() => removeItem(idx)} hitSlop={10} accessibilityLabel={`Remove ${label}`}>
+                          <Ionicons name="trash-outline" size={18} color={ui.hint} />
+                        </Pressable>
+                      </View>
+                      {it.kind !== "extra" ? (
+                        <Text style={s.sides}>{it.sides.length ? `Sides: ${it.sides.join(", ")}` : "No sides"}</Text>
+                      ) : null}
+                      <Text style={s.unit}>{kw(it.price)} each</Text>
+                      <View style={s.rowFoot}>
+                        <MkStepper small value={it.quantity} min={0} onChange={(q) => changeQty(idx, q)} />
+                        <Text style={s.price}>{kw(it.price * it.quantity)}</Text>
+                      </View>
                     </View>
-                    <Text style={s.sides} numberOfLines={2}>{it.sides.join(", ") || "No sides"}</Text>
-                    <View style={s.rowFoot}>
-                      <Text style={s.price}>{kw(it.price * it.quantity)}</Text>
-                      <MkStepper small value={it.quantity} min={0} onChange={(q) => changeQty(idx, q)} />
-                    </View>
-                    <Text style={s.unit}>Qty {it.quantity} · {kw(it.price)} each</Text>
                   </View>
+                  {idx < basket.items.length - 1 ? <View style={s.rowRule} /> : null}
                 </View>
-                {idx < basket.items.length - 1 ? <View style={s.rowRule} /> : null}
-              </View>
-            ))}
+              );
+            })}
 
             <View style={s.sumRule} />
             <SumRow label={`Items Total (${count} ${count === 1 ? "item" : "items"})`} value={kw(items)} />
@@ -217,7 +218,6 @@ const s = StyleSheet.create({
   riderFee: { fontFamily: fonts.body, fontSize: 11.5, color: ui.sub },
   hair: { height: 1, backgroundColor: ui.line },
   row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 16 },
-  photo: { borderRadius: 10, overflow: "hidden" },
   nameRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   name: { fontFamily: fonts.title, fontSize: 15, color: ui.ink, flex: 1 },
   sides: { fontFamily: fonts.body, fontSize: 11.5, color: ui.sub, marginTop: 3 },

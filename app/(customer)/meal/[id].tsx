@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
@@ -8,11 +8,12 @@ import { DetailSkeleton } from "@/components/skeleton";
 import { OfflineNotice } from "@/components/offline-notice";
 import { confirmDialog } from "@/components/confirm";
 import { EMPTY_BASKET, loadBasket, saveBasket } from "@/lib/basket";
-import { DEFAULT_SIDES, loadRestaurantMenu, MAX_SIDES, NSHIMA_LINE, type MenuMeal } from "@/lib/restaurants";
+import { DEFAULT_SIDES, loadMealOptions, loadRestaurantMenu, MAX_SIDES, NSHIMA_LINE, type MealOption, type MenuMeal } from "@/lib/restaurants";
+import type { BasketItem } from "@/lib/orders";
 import { fonts, ui } from "@/lib/theme";
-import { kwShort } from "@/lib/format";
+import { kw, kwShort } from "@/lib/format";
 import { Photo } from "@/components/photo";
-import { Checkbox, MkHeader, MkScreen, MkStepper, RedButton } from "@/components/mk";
+import { Checkbox, MkHeader, MkScreen, RedButton } from "@/components/mk";
 
 const clean = (v: any) => (v && v !== "null" && v !== "undefined" ? String(v) : null);
 
@@ -27,7 +28,8 @@ export default function MealDetail() {
   }>();
   const vendor = clean(vendorId);
   const [selected, setSelected] = useState<string[]>([]);
-  const [qty, setQty] = useState(1);
+  const [preps, setPreps] = useState<string[]>([]); // chosen preparation option ids
+  const [paid, setPaid] = useState<string[]>([]); // chosen extra / beverage / water option ids
   const [added, setAdded] = useState(false);
   const scroller = useRef<ScrollView>(null);
 
@@ -38,6 +40,19 @@ export default function MealDetail() {
   const baseQ = useCachedLoad<any>(`meal.${id}`, () => supabase.from("meals").select("*").eq("id", id).maybeSingle());
   const sidesQ = useCachedLoad<any[]>(`meal.${id}.sides`, () => supabase.from("meal_sides").select("name").eq("meal_id", id));
 
+  // Preparations, sides, extras and drinks this restaurant offers for this meal (empty until LOKO adds them).
+  const optQ = useCachedLoad<MealOption[]>(`restaurant.${vendor}.meal.${id}.options`, () =>
+    vendor ? loadMealOptions(vendor, String(id)) : Promise.resolve({ data: [] as MealOption[], error: null })
+  );
+  const opts = optQ.data || [];
+  const prepOpts = opts.filter((o) => o.kind === "preparation");
+  const sideOpts = opts.filter((o) => o.kind === "side");
+  const paidGroups = [
+    { title: "Paid extras", items: opts.filter((o) => o.kind === "extra") },
+    { title: "Beverages", items: opts.filter((o) => o.kind === "beverage") },
+    { title: "Bottled water", items: opts.filter((o) => o.kind === "water") },
+  ].filter((g) => g.items.length > 0);
+
   const fromMenu = (menuQ.data || []).find((m) => m.meal_id === id);
   const base = baseQ.data;
   const meal = fromMenu
@@ -46,12 +61,30 @@ export default function MealDetail() {
       ? { name: base.name, price: Number(base.price), image_url: base.image_url }
       : null;
 
-  const sideNames: string[] = (sidesQ.data || []).map((x: any) => x.name);
+  // Restaurant's own free sides first; otherwise the meal's usual sides.
+  const sideNames: string[] = sideOpts.length ? sideOpts.map((o) => o.name) : (sidesQ.data || []).map((x: any) => x.name);
   const sides = (sideNames.length ? sideNames : DEFAULT_SIDES).slice(0, MAX_SIDES);
   const sidesKey = sides.join("|");
   useEffect(() => {
     setSelected(sides);
   }, [sidesKey]);
+
+  const prepKey = prepOpts.map((o) => o.id).join("|");
+  useEffect(() => {
+    setPreps(prepOpts.length === 1 ? [prepOpts[0].id] : []);
+    setPaid([]);
+  }, [prepKey]);
+
+  function togglePrep(optId: string) {
+    if (prepOpts.length === 1) return; // one fixed offering
+    setAdded(false);
+    setPreps((cur) => (cur.includes(optId) ? cur.filter((x) => x !== optId) : [...cur, optId]));
+  }
+
+  function togglePaid(optId: string) {
+    setAdded(false);
+    setPaid((cur) => (cur.includes(optId) ? cur.filter((x) => x !== optId) : [...cur, optId]));
+  }
 
   function toggleSide(name: string) {
     setAdded(false);
@@ -60,6 +93,7 @@ export default function MealDetail() {
 
   async function add() {
     if (!meal) return;
+    if (optQ.loading && !optQ.data) return; // wait for this restaurant's choices to load
     let basket = await loadBasket();
     const mk = clean(marketId) || clean(basket.marketId);
     if (!vendor || !mk) {
@@ -78,11 +112,33 @@ export default function MealDetail() {
       if (!ok) return;
       basket = { ...EMPTY_BASKET };
     }
+    if (prepOpts.length > 0 && preps.length === 0) {
+      Alert.alert("Choose a preparation", "Please tick at least one preparation.");
+      return;
+    }
     const sidesNow = [...selected];
-    const existing = basket.items.find((i) => i.meal_id === id && i.sides.join() === sidesNow.join());
-    const items = existing
-      ? basket.items.map((i) => (i === existing ? { ...i, price: meal.price, quantity: i.quantity + qty } : i))
-      : [...basket.items, { meal_id: String(id), name: meal.name, price: meal.price, quantity: qty, sides: sidesNow, image_url: meal.image_url || undefined }];
+    let items: BasketItem[] = [...basket.items];
+    const put = (line: BasketItem) => {
+      const found = items.find((i) => i.meal_id === line.meal_id && (i.option_id || "") === (line.option_id || "") && i.sides.join() === line.sides.join());
+      items = found
+        ? items.map((i) => (i === found ? { ...i, price: line.price, quantity: i.quantity + 1 } : i))
+        : [...items, line];
+    };
+    if (prepOpts.length > 0) {
+      // each chosen preparation is its own basket line with its own price
+      prepOpts
+        .filter((o) => preps.includes(o.id))
+        .forEach((o) =>
+          put({ meal_id: String(id), name: meal.name, prep: o.name, option_id: o.id, kind: "meal", price: Number(o.price), quantity: 1, sides: sidesNow })
+        );
+    } else {
+      put({ meal_id: String(id), name: meal.name, kind: "meal", price: meal.price, quantity: 1, sides: sidesNow });
+    }
+    // paid extras, beverages and water are their own lines; quantities are changed in the basket
+    paidGroups
+      .flatMap((g) => g.items)
+      .filter((o) => paid.includes(o.id))
+      .forEach((o) => put({ meal_id: String(id), name: o.name, option_id: o.id, kind: "extra", price: Number(o.price), quantity: 1, sides: [] }));
     await saveBasket({
       marketId: mk,
       marketName: clean(marketName) || basket.marketName || null,
@@ -111,71 +167,99 @@ export default function MealDetail() {
     );
   }
 
-  const total = meal.price * qty;
+  // Running total of what is ticked. Each preparation keeps its own price; quantities are set in the basket.
+  const foodSum = prepOpts.length > 0
+    ? prepOpts.filter((o) => preps.includes(o.id)).reduce((n, o) => n + Number(o.price), 0)
+    : meal.price;
+  const paidSum = paidGroups.flatMap((g) => g.items).filter((o) => paid.includes(o.id)).reduce((n, o) => n + Number(o.price), 0);
+  const total = foodSum + paidSum;
+  const headPrice = prepOpts.length > 1 ? `From ${kwShort(Math.min(...prepOpts.map((o) => Number(o.price))))}` : kwShort(prepOpts.length === 1 ? Number(prepOpts[0].price) : meal.price);
+  const addedCount = added ? Math.max(1, preps.length) + paid.length : 0;
+  const goMenu = () =>
+    router.replace({
+      pathname: "/(customer)/restaurant/[id]",
+      params: { id: String(vendor) },
+    });
 
   return (
     <MkScreen>
       <MkHeader
         title={meal.name}
         subtitle={[clean(vendorName), clean(marketName)].filter(Boolean).join(" · ") || undefined}
-        right={<Text style={s.headPrice}>{kwShort(meal.price)}</Text>}
+        right={<Text style={s.headPrice}>{headPrice}</Text>}
       />
       <ScrollView ref={scroller} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
         <View style={s.photoWrap}>
-          <Photo uri={meal.image_url} name={meal.name} height={210} hideLabel />
+          <Photo uri={meal.image_url} name={meal.name} height={210} hideLabel contentPosition="top" />
         </View>
 
         <View style={{ paddingHorizontal: 16 }}>
           <Text style={s.desc}>{NSHIMA_LINE}</Text>
 
-          <View style={s.rule} />
-          <Text style={s.h}>Choose your sides ({MAX_SIDES})</Text>
-          <Text style={s.hint}>Select up to {MAX_SIDES} sides. No extra charge.</Text>
-          {sides.map((name) => {
-            const on = selected.includes(name);
-            return (
-              <Pressable key={name} onPress={() => toggleSide(name)} style={s.sideRow}>
-                <Checkbox on={on} />
-                <Text style={s.sideText}>{name}</Text>
-              </Pressable>
-            );
-          })}
+          {prepOpts.length > 0 ? (
+            <>
+              <View style={s.rule} />
+              <Text style={s.h}>{prepOpts.length > 1 ? "Choose preparation" : "Preparation"}</Text>
+              {prepOpts.length > 1 ? <Text style={s.hint}>You can choose more than one. Each has its own price.</Text> : null}
+              {prepOpts.map((o) => (
+                <OptionRow key={o.id} name={o.name} price={Number(o.price)} on={preps.includes(o.id)} onPress={() => togglePrep(o.id)} />
+              ))}
+            </>
+          ) : null}
 
-          <View style={s.qtyRow}>
-            <Text style={s.h}>Quantity</Text>
-            <MkStepper
-              value={qty}
-              onChange={(n) => {
-                setAdded(false);
-                setQty(n);
-              }}
-            />
-          </View>
+          <View style={s.rule} />
+          <Text style={s.h}>Sides &amp; Extras</Text>
+          <Text style={s.sub}>Complimentary sides</Text>
+          <Text style={s.hint}>Select up to {MAX_SIDES} sides. No extra charge.</Text>
+          {sides.map((name) => (
+            <OptionRow key={name} name={name} on={selected.includes(name)} onPress={() => toggleSide(name)} />
+          ))}
+
+          {paidGroups.map((g) => (
+            <View key={g.title}>
+              <Text style={[s.sub, { marginTop: 18 }]}>{g.title}</Text>
+              {g.items.map((o) => (
+                <OptionRow key={o.id} name={o.name} price={Number(o.price)} on={paid.includes(o.id)} onPress={() => togglePaid(o.id)} />
+              ))}
+            </View>
+          ))}
+
           <View style={s.totalRow}>
             <Text style={s.totalLabel}>Total</Text>
-            <Text style={s.totalValue}>{kwShort(total)}</Text>
+            <Text style={s.totalValue}>{kw(total)}</Text>
           </View>
 
-          <RedButton label="Add to Order" icon="bag-handle-outline" onPress={add} />
+          <RedButton label="Add to Basket" icon="bag-handle-outline" onPress={add} />
 
           {added ? (
             <View>
               <View style={s.added}>
                 <Ionicons name="checkmark-circle" size={20} color="#1F9D55" />
                 <Text style={s.addedText}>
-                  {qty} × {meal.name} added to your order
+                  {addedCount === 1 ? "Item added to your basket" : `${addedCount} items added to your basket`}
                 </Text>
               </View>
-              <Pressable onPress={() => router.back()} style={s.outline}>
+              <RedButton label="Proceed to Checkout" chevron onPress={() => router.push("/(customer)/basket")} />
+              <Pressable onPress={goMenu} style={[s.outline, { marginTop: 10 }]}>
                 <Ionicons name="arrow-back" size={17} color={ui.btn} />
                 <Text style={s.outlineText}>Continue Shopping</Text>
               </Pressable>
-              <RedButton label="Continue to Checkout" chevron onPress={() => router.push("/(customer)/basket")} style={{ marginTop: 10 }} />
             </View>
           ) : null}
         </View>
       </ScrollView>
     </MkScreen>
+  );
+}
+
+/** Text row: name, price (when it costs something), checkbox. No photos, no quantity. */
+function OptionRow({ name, price, on, onPress }: { name: string; price?: number; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={s.sideRow}>
+      <Checkbox on={on} />
+      <Text style={s.sideText}>{name}</Text>
+      {price != null ? <Text style={s.optPrice}>{kw(price)}</Text> : null}
+    </Pressable>
   );
 }
 
@@ -191,8 +275,9 @@ const s = StyleSheet.create({
   h: { fontFamily: fonts.title, fontSize: 15, color: ui.ink },
   hint: { fontFamily: fonts.body, fontSize: 12, color: ui.sub, marginTop: 3, marginBottom: 6 },
   sideRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: ui.line, marginTop: 8 },
-  sideText: { fontFamily: fonts.bodySemi, fontSize: 14, color: ui.ink, marginLeft: 14 },
-  qtyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 20 },
+  sideText: { fontFamily: fonts.bodySemi, fontSize: 14, color: ui.ink, marginLeft: 14, flex: 1 },
+  optPrice: { fontFamily: fonts.title, fontSize: 14, color: ui.red },
+  sub: { fontFamily: fonts.bodySemi, fontSize: 13, color: ui.sub, marginTop: 10 },
   totalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14, marginBottom: 14 },
   totalLabel: { fontFamily: fonts.title, fontSize: 16, color: ui.ink },
   totalValue: { fontFamily: fonts.display, fontSize: 18, color: ui.ink },

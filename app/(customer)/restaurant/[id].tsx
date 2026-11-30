@@ -97,19 +97,30 @@ export default function RestaurantMenu() {
             <Text style={s.h}>Our Meals</Text>
             {meals.length === 0 ? <Text style={s.empty}>No meals on the menu yet.</Text> : null}
             <View style={s.grid}>
-              {meals.map((m) => (
-                <Pressable key={m.meal_id} onPress={() => openMeal(m)} style={s.tile}>
-                  <Photo uri={m.image_url} name={m.name} height={Math.round(TILE_W * 0.72)} hideLabel />
-                  <View style={s.tileBody}>
-                    <Text style={s.mealName} numberOfLines={1}>{m.name}</Text>
-                    <Text style={s.mealDesc} numberOfLines={2}>{NSHIMA_LINE}</Text>
-                    <View style={s.priceRow}>
-                      <Text style={s.price}>{kwShort(m.price)}</Text>
-                      <Ionicons name="chevron-forward" size={15} color={ui.ink} />
+              {meals.map((m) => {
+                // Only meals with several preparations show "From K__" and "View Options".
+                const hasOptions = (m.prep_count ?? 0) > 1;
+                const shown = Number(m.from_price ?? m.price);
+                return (
+                  <Pressable key={m.meal_id} onPress={() => openMeal(m)} style={s.tile}>
+                    <Photo uri={m.image_url} name={m.name} height={Math.round(TILE_W * 0.72)} hideLabel contentPosition="top" />
+                    <View style={s.tileBody}>
+                      <Text style={s.mealName} numberOfLines={1}>{m.name}</Text>
+                      <Text style={s.mealDesc} numberOfLines={2}>{NSHIMA_LINE}</Text>
+                      <View style={s.priceRow}>
+                        <Text style={s.price}>{hasOptions ? `From ${kwShort(shown)}` : kwShort(shown)}</Text>
+                        {hasOptions ? null : <Ionicons name="chevron-forward" size={15} color={ui.ink} />}
+                      </View>
+                      {hasOptions ? (
+                        <View style={s.optionsRow}>
+                          <Text style={s.optionsText}>View Options</Text>
+                          <Ionicons name="chevron-forward" size={14} color={ui.red} />
+                        </View>
+                      ) : null}
                     </View>
-                  </View>
-                </Pressable>
-              ))}
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         </ScrollView>
@@ -135,4 +146,6 @@ const s = StyleSheet.create({
   mealDesc: { fontFamily: fonts.body, fontSize: 10.5, lineHeight: 14, color: ui.sub, marginTop: 3 },
   priceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   price: { fontFamily: fonts.title, fontSize: 15, color: ui.red },
+  optionsRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  optionsText: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: ui.red, marginRight: 2 },
 });
