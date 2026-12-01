@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
@@ -11,7 +11,7 @@ import { EMPTY_BASKET, loadBasket, saveBasket } from "@/lib/basket";
 import { DEFAULT_SIDES, loadMealOptions, loadRestaurantMenu, MAX_SIDES, NSHIMA_LINE, type MealOption, type MenuMeal } from "@/lib/restaurants";
 import type { BasketItem } from "@/lib/orders";
 import { fonts, ui } from "@/lib/theme";
-import { kw, kwShort } from "@/lib/format";
+import { kw } from "@/lib/format";
 import { Photo } from "@/components/photo";
 import { Checkbox, MkHeader, MkScreen, RedButton } from "@/components/mk";
 
@@ -49,8 +49,7 @@ export default function MealDetail() {
   const sideOpts = opts.filter((o) => o.kind === "side");
   const paidGroups = [
     { title: "Paid extras", items: opts.filter((o) => o.kind === "extra") },
-    { title: "Beverages", items: opts.filter((o) => o.kind === "beverage") },
-    { title: "Bottled water", items: opts.filter((o) => o.kind === "water") },
+    { title: "Drinks & Beverages", items: opts.filter((o) => o.kind === "beverage" || o.kind === "water") },
   ].filter((g) => g.items.length > 0);
 
   const fromMenu = (menuQ.data || []).find((m) => m.meal_id === id);
@@ -147,7 +146,6 @@ export default function MealDetail() {
       items,
     });
     setAdded(true);
-    setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 120);
   }
 
   if ((menuQ.failed && baseQ.failed) || (!meal && baseQ.failed)) {
@@ -173,7 +171,6 @@ export default function MealDetail() {
     : meal.price;
   const paidSum = paidGroups.flatMap((g) => g.items).filter((o) => paid.includes(o.id)).reduce((n, o) => n + Number(o.price), 0);
   const total = foodSum + paidSum;
-  const headPrice = prepOpts.length > 1 ? `From ${kwShort(Math.min(...prepOpts.map((o) => Number(o.price))))}` : kwShort(prepOpts.length === 1 ? Number(prepOpts[0].price) : meal.price);
   const addedCount = added ? Math.max(1, preps.length) + paid.length : 0;
   const goMenu = () =>
     router.replace({
@@ -186,7 +183,6 @@ export default function MealDetail() {
       <MkHeader
         title={meal.name}
         subtitle={[clean(vendorName), clean(marketName)].filter(Boolean).join(" · ") || undefined}
-        right={<Text style={s.headPrice}>{headPrice}</Text>}
       />
       <ScrollView ref={scroller} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
         <View style={s.photoWrap}>
@@ -194,68 +190,72 @@ export default function MealDetail() {
         </View>
 
         <View style={{ paddingHorizontal: 16 }}>
+          <Text style={s.title}>{meal.name}</Text>
           <Text style={s.desc}>{NSHIMA_LINE}</Text>
 
           {prepOpts.length > 0 ? (
             <>
-              <View style={s.rule} />
-              <Text style={s.h}>{prepOpts.length > 1 ? "Choose preparation" : "Preparation"}</Text>
-              {prepOpts.length > 1 ? <Text style={s.hint}>You can choose more than one. Each has its own price.</Text> : null}
-              {prepOpts.map((o) => (
-                <OptionRow key={o.id} name={o.name} price={Number(o.price)} on={preps.includes(o.id)} onPress={() => togglePrep(o.id)} />
-              ))}
+              <Text style={s.h}>{prepOpts.length > 1 ? "Choose preparation type:" : "Preparation:"}</Text>
+              <View style={s.group}>
+                {prepOpts.map((o, i) => (
+                  <OptionRow key={o.id} last={i === prepOpts.length - 1} name={o.name} price={Number(o.price)} on={preps.includes(o.id)} onPress={() => togglePrep(o.id)} />
+                ))}
+              </View>
             </>
           ) : null}
 
-          <View style={s.rule} />
           <Text style={s.h}>Sides &amp; Extras</Text>
-          <Text style={s.sub}>Complimentary sides</Text>
-          <Text style={s.hint}>Select up to {MAX_SIDES} sides. No extra charge.</Text>
-          {sides.map((name) => (
-            <OptionRow key={name} name={name} on={selected.includes(name)} onPress={() => toggleSide(name)} />
-          ))}
+          <Text style={s.hint}>Free sides. Choose up to {MAX_SIDES}.</Text>
+          <View style={s.group}>
+            {sides.map((name, i) => (
+              <OptionRow key={name} last={i === sides.length - 1} name={name} on={selected.includes(name)} onPress={() => toggleSide(name)} />
+            ))}
+          </View>
 
           {paidGroups.map((g) => (
             <View key={g.title}>
-              <Text style={[s.sub, { marginTop: 18 }]}>{g.title}</Text>
-              {g.items.map((o) => (
-                <OptionRow key={o.id} name={o.name} price={Number(o.price)} on={paid.includes(o.id)} onPress={() => togglePaid(o.id)} />
-              ))}
+              <Text style={s.h}>{g.title}</Text>
+              <View style={s.group}>
+                {g.items.map((o, i) => (
+                  <OptionRow key={o.id} last={i === g.items.length - 1} name={o.name} price={Number(o.price)} on={paid.includes(o.id)} onPress={() => togglePaid(o.id)} />
+                ))}
+              </View>
             </View>
           ))}
-
-          <View style={s.totalRow}>
-            <Text style={s.totalLabel}>Total</Text>
-            <Text style={s.totalValue}>{kw(total)}</Text>
-          </View>
-
-          <RedButton label="Add to Basket" icon="bag-handle-outline" onPress={add} />
-
-          {added ? (
-            <View>
-              <View style={s.added}>
-                <Ionicons name="checkmark-circle" size={20} color="#1F9D55" />
-                <Text style={s.addedText}>
-                  {addedCount === 1 ? "Item added to your basket" : `${addedCount} items added to your basket`}
-                </Text>
-              </View>
-              <RedButton label="Proceed to Checkout" chevron onPress={() => router.push("/(customer)/basket")} />
-              <Pressable onPress={goMenu} style={[s.outline, { marginTop: 10 }]}>
-                <Ionicons name="arrow-back" size={17} color={ui.btn} />
-                <Text style={s.outlineText}>Continue Shopping</Text>
-              </Pressable>
-            </View>
-          ) : null}
         </View>
       </ScrollView>
+
+      <View style={s.footer}>
+        <View style={s.totalRow}>
+          <Text style={s.totalLabel}>Total</Text>
+          <Text style={s.totalValue}>{kw(total)}</Text>
+        </View>
+        <RedButton label="Add to Basket" icon="cart-outline" onPress={add} />
+      </View>
+
+      <Modal visible={added} transparent animationType="fade" onRequestClose={() => setAdded(false)}>
+        <Pressable style={s.backdrop} onPress={() => setAdded(false)}>
+          <Pressable style={s.sheet} onPress={() => {}}>
+            <View style={s.tick}>
+              <Ionicons name="checkmark" size={34} color="#fff" />
+            </View>
+            <Text style={s.addedTitle}>{addedCount === 1 ? "Item Added to Basket!" : "Items Added to Basket!"}</Text>
+            <Text style={s.addedText}>Your selection has been added successfully.</Text>
+            <RedButton label="Proceed to Checkout" onPress={() => { setAdded(false); router.push("/(customer)/basket"); }} style={{ alignSelf: "stretch", marginTop: 18 }} />
+            <Pressable onPress={() => { setAdded(false); goMenu(); }} style={s.outline}>
+              <Text style={s.outlineText}>Continue Shopping</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </MkScreen>
   );
 }
 
-/** Text row: name, price (when it costs something), checkbox. No photos, no quantity. */
-function OptionRow({ name, price, on, onPress }: { name: string; price?: number; on: boolean; onPress: () => void }) {
+/** Text row: checkbox, name, price (green) when it costs something. No photos, no quantity. */
+function OptionRow({ name, price, on, onPress, last }: { name: string; price?: number; on: boolean; onPress: () => void; last?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={s.sideRow}>
+    <Pressable onPress={onPress} style={[s.optRow, !last && s.optRule]}>
       <Checkbox on={on} />
       <Text style={s.sideText}>{name}</Text>
       {price != null ? <Text style={s.optPrice}>{kw(price)}</Text> : null}
@@ -264,25 +264,25 @@ function OptionRow({ name, price, on, onPress }: { name: string; price?: number;
 }
 
 const s = StyleSheet.create({
-  headPrice: { fontFamily: fonts.display, fontSize: 19, color: "#fff" },
   photoWrap: { marginHorizontal: 16, marginTop: 14, borderRadius: 14, overflow: "hidden" },
-  backFab: { position: "absolute", top: 10, left: 14, width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(255,255,255,0.92)", alignItems: "center", justifyContent: "center" },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 },
-  name: { fontFamily: fonts.display, fontSize: 22, color: ui.ink, flex: 1, paddingRight: 10 },
-  price: { fontFamily: fonts.display, fontSize: 20, color: ui.red },
-  desc: { fontFamily: fonts.body, fontSize: 13.5, lineHeight: 19, color: ui.sub, marginTop: 12 },
-  rule: { height: 1, backgroundColor: ui.line, marginVertical: 16 },
-  h: { fontFamily: fonts.title, fontSize: 15, color: ui.ink },
-  hint: { fontFamily: fonts.body, fontSize: 12, color: ui.sub, marginTop: 3, marginBottom: 6 },
-  sideRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: ui.line, marginTop: 8 },
+  title: { fontFamily: fonts.display, fontSize: 22, color: ui.ink, marginTop: 14 },
+  desc: { fontFamily: fonts.body, fontSize: 13.5, lineHeight: 19, color: ui.sub, marginTop: 4 },
+  h: { fontFamily: fonts.title, fontSize: 15.5, color: ui.ink, marginTop: 20, marginBottom: 8 },
+  hint: { fontFamily: fonts.body, fontSize: 12, color: ui.sub, marginTop: -4, marginBottom: 8 },
+  group: { borderWidth: 1, borderColor: ui.line, borderRadius: 12, overflow: "hidden", backgroundColor: "#fff" },
+  optRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 },
+  optRule: { borderBottomWidth: 1, borderBottomColor: ui.line },
   sideText: { fontFamily: fonts.bodySemi, fontSize: 14, color: ui.ink, marginLeft: 14, flex: 1 },
   optPrice: { fontFamily: fonts.title, fontSize: 14, color: ui.red },
-  sub: { fontFamily: fonts.bodySemi, fontSize: 13, color: ui.sub, marginTop: 10 },
-  totalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14, marginBottom: 14 },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: ui.line },
+  totalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
   totalLabel: { fontFamily: fonts.title, fontSize: 16, color: ui.ink },
   totalValue: { fontFamily: fonts.display, fontSize: 18, color: ui.ink },
-  added: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#EAF7EF", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginTop: 14, marginBottom: 12 },
-  addedText: { fontFamily: fonts.bodySemi, fontSize: 13, color: "#14663A", flex: 1 },
-  outline: { height: 54, borderRadius: 14, borderWidth: 1.5, borderColor: ui.btn, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", padding: 24 },
+  sheet: { width: "100%", maxWidth: 380, backgroundColor: "#fff", borderRadius: 20, padding: 22, alignItems: "center" },
+  tick: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#1F9D55", alignItems: "center", justifyContent: "center" },
+  addedTitle: { fontFamily: fonts.display, fontSize: 20, color: ui.ink, marginTop: 14, textAlign: "center" },
+  addedText: { fontFamily: fonts.body, fontSize: 13.5, color: ui.sub, marginTop: 6, textAlign: "center" },
+  outline: { alignSelf: "stretch", height: 54, marginTop: 10, borderRadius: 14, borderWidth: 1.5, borderColor: ui.btn, alignItems: "center", justifyContent: "center" },
   outlineText: { fontFamily: fonts.title, fontSize: 15, color: ui.btn },
 });

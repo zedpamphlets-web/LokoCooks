@@ -88,28 +88,19 @@ export default function Checkout() {
     <MkScreen>
       <MkHeader title="Checkout" subtitle={basket.vendorName || undefined} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-        <Text style={s.h}>Order summary</Text>
-        <Row label="Items Total" value={kw(items)} />
-        <Row label="Platform Fee" value={fees ? kw(platform) : "…"} />
-        <Row label={`Delivery Fee (${delivery === "bicycle" ? "Bicycle" : "Motorbike"})`} value={fees ? kw(deliveryFee) : "…"} />
-        {txn > 0 ? <Row label={`Transaction Charge (${fees?.txnPct}%)`} value={kw(txn)} /> : null}
-        <View style={s.totalBand}>
-          <Text style={s.totalText}>Total</Text>
-          <Text style={s.totalText}>{fees ? kw(total) : "…"}</Text>
-        </View>
-
+        <Text style={s.h}>Delivery Details</Text>
         <View style={s.card}>
           <Ionicons name="location-outline" size={22} color={ui.btn} />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={s.cTitle}>Delivery Address</Text>
             <Text style={s.cText} numberOfLines={2}>{address.text || "Add a delivery address"}</Text>
+            <Text style={s.cSub}>{delivery === "bicycle" ? "Bicycle rider" : "Motorbike rider"}</Text>
           </View>
           <Pressable onPress={() => router.back()} hitSlop={10}>
-            <Text style={s.change}>Change</Text>
+            <Text style={s.change}>Change ›</Text>
           </Pressable>
         </View>
 
-        <Text style={s.h}>Pay with mobile money</Text>
+        <Text style={s.h}>Payment Method</Text>
         <View style={s.chips}>
           {LIPILA_PROVIDERS.map((p) => {
             const on = provider === p.id;
@@ -126,9 +117,19 @@ export default function Checkout() {
           <Ionicons name="shield-checkmark" size={18} color="#1F9D55" />
           <Text style={s.secureText}>Secure payment. You approve it on your phone.</Text>
         </View>
+
+        <Text style={s.h}>Order summary</Text>
+        <Row label="Items Total" value={kw(items)} />
+        <Row label="Platform Fee" value={fees ? kw(platform) : "…"} />
+        <Row label={`Delivery Fee (${delivery === "bicycle" ? "Bicycle" : "Motorbike"})`} value={fees ? kw(deliveryFee) : "…"} />
+        {txn > 0 ? <Row label={`Transaction Charge (${fees?.txnPct}%)`} value={kw(txn)} /> : null}
+        <View style={s.totalBand}>
+          <Text style={s.totalLabel}>Total</Text>
+          <Text style={s.totalText}>{fees ? kw(total) : "…"}</Text>
+        </View>
       </ScrollView>
       <View style={s.footer}>
-        <RedButton label={fees ? `Pay Now · ${kw(total)}` : "Pay Now"} icon="lock-closed-outline" onPress={pay} loading={paying} disabled={!fees} />
+        <RedButton label={fees ? `Place Order · ${kw(total)}` : "Place Order"} icon="lock-closed-outline" onPress={pay} loading={paying} disabled={!fees} />
       </View>
     </MkScreen>
   );
@@ -144,13 +145,15 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 const s = StyleSheet.create({
-  h: { fontFamily: fonts.title, fontSize: 15, color: ui.ink, marginTop: 8, marginBottom: 10 },
+  h: { fontFamily: fonts.title, fontSize: 16, color: ui.ink, marginTop: 14, marginBottom: 10 },
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 7 },
   rowLabel: { fontFamily: fonts.body, fontSize: 13, color: ui.ink },
   rowValue: { fontFamily: fonts.title, fontSize: 13.5, color: ui.ink },
   totalBand: { marginTop: 10, backgroundColor: ui.redSoft, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, flexDirection: "row", justifyContent: "space-between" },
+  totalLabel: { fontFamily: fonts.display, fontSize: 18, color: ui.red },
   totalText: { fontFamily: fonts.display, fontSize: 18, color: ui.red },
-  card: { backgroundColor: "#F8F8F9", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: "row", alignItems: "center", marginTop: 14, marginBottom: 8 },
+  cSub: { fontFamily: fonts.body, fontSize: 11.5, color: ui.hint, marginTop: 2 },
+  card: { backgroundColor: "#F8F8F9", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, flexDirection: "row", alignItems: "center", marginBottom: 8 },
   cTitle: { fontFamily: fonts.title, fontSize: 14, color: ui.ink },
   cText: { fontFamily: fonts.body, fontSize: 12, color: ui.sub, marginTop: 2 },
   change: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: ui.red },

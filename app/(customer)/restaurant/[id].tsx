@@ -108,7 +108,7 @@ export default function RestaurantMenu() {
                       <Text style={s.mealName} numberOfLines={1}>{m.name}</Text>
                       <Text style={s.mealDesc} numberOfLines={2}>{NSHIMA_LINE}</Text>
                       <View style={s.priceRow}>
-                        <Text style={s.price}>{hasOptions ? `From ${kwShort(shown)}` : kwShort(shown)}</Text>
+                        <Text style={hasOptions ? s.from : s.price}>{hasOptions ? `From ${kwShort(shown)}` : kwShort(shown)}</Text>
                         {hasOptions ? null : <Ionicons name="chevron-forward" size={15} color={ui.ink} />}
                       </View>
                       {hasOptions ? (
@@ -148,4 +148,5 @@ const s = StyleSheet.create({
   price: { fontFamily: fonts.title, fontSize: 15, color: ui.red },
   optionsRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   optionsText: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: ui.red, marginRight: 2 },
+  from: { fontFamily: fonts.bodySemi, fontSize: 13, color: ui.sub },
 });

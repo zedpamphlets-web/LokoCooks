@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Photo } from "@/components/photo";
 import { EmptyState } from "@/components/empty-state";
@@ -153,16 +152,7 @@ export default function Home() {
             style={[styles.banner, { backgroundColor: ui.banner }]}
           >
             {banner.uri ? (
-              <>
-                <Image source={{ uri: banner.uri }} style={styles.bannerFood} contentFit="cover" />
-                <LinearGradient
-                  colors={["rgba(90,14,8,0.94)", "rgba(90,14,8,0.6)", "rgba(90,14,8,0)"]}
-                  locations={[0, 0.5, 1]}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={StyleSheet.absoluteFill}
-                />
-              </>
+              <Image source={{ uri: banner.uri }} style={styles.bannerFood} contentFit="cover" />
             ) : null}
             <View style={styles.bannerCopy}>
               {banner.vendorId ? (
@@ -276,15 +266,15 @@ const styles = StyleSheet.create({
   banner: { height: 190, borderRadius: 14, overflow: "hidden" },
   pill: { alignSelf: "flex-start", backgroundColor: ui.btn, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3, marginBottom: 6 },
   pillText: { fontFamily: fonts.bodySemi, fontSize: 10, color: "#fff" },
-  bannerLabel: { color: "#F3E7EC", fontFamily: fonts.bodySemi, fontSize: 11, marginBottom: 2 },
+  bannerLabel: { color: "#fff", textShadowColor: "rgba(0,0,0,0.55)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3, fontFamily: fonts.bodySemi, fontSize: 11, marginBottom: 2 },
   bannerBtn: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: ui.btn, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7, marginTop: 10 },
   bannerBtnText: { fontFamily: fonts.bodySemi, fontSize: 11.5, color: "#fff" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
   promoLink: { fontFamily: fonts.bodySemi, fontSize: 11.5, color: ui.btn, marginRight: 2 },
   bannerFood: { ...StyleSheet.absoluteFillObject },
   bannerCopy: { flex: 1, justifyContent: "center", paddingHorizontal: 18, maxWidth: "64%" },
-  bannerTitle: { color: "#fff", fontFamily: fonts.title, fontSize: 18, lineHeight: 23 },
-  bannerSub: { color: "#F3E7EC", fontFamily: fonts.body, fontSize: 10, marginTop: 10 },
+  bannerTitle: { color: "#fff", fontFamily: fonts.title, fontSize: 18, lineHeight: 23, textShadowColor: "rgba(0,0,0,0.55)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  bannerSub: { color: "#fff", fontFamily: fonts.body, fontSize: 10, marginTop: 10, textShadowColor: "rgba(0,0,0,0.55)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   bannerRule: { width: 38, height: 3, borderRadius: 2, backgroundColor: ui.amber, marginTop: 6 },
   bannerAmount: { color: "#FFD27A", fontFamily: fonts.title, fontSize: 15, marginTop: 6 },
   dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 10 },

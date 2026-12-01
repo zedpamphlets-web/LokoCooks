@@ -99,6 +99,12 @@ export default function Basket() {
     setBasket(EMPTY_BASKET);
   }
 
+  // Back to this restaurant's menu; the basket keeps everything already chosen.
+  const continueShopping = () =>
+    basket.vendorId
+      ? router.replace({ pathname: "/(customer)/restaurant/[id]", params: { id: basket.vendorId } })
+      : router.replace("/(customer)");
+
   const items = foodTotal(basket.items);
   const count = basket.items.reduce((n, i) => n + i.quantity, 0);
   const hasItems = basket.items.length > 0;
@@ -179,6 +185,9 @@ export default function Basket() {
       {hasItems && !loading && !offline ? (
         <View style={s.footer}>
           <RedButton label="Proceed to Checkout" chevron onPress={() => router.push("/(customer)/delivery")} />
+          <Pressable onPress={continueShopping} style={s.outline}>
+            <Text style={s.outlineText}>Continue Shopping</Text>
+          </Pressable>
         </View>
       ) : null}
     </MkScreen>
@@ -223,7 +232,7 @@ const s = StyleSheet.create({
   sides: { fontFamily: fonts.body, fontSize: 11.5, color: ui.sub, marginTop: 3 },
   rowFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   price: { fontFamily: fonts.title, fontSize: 15, color: ui.red },
-  unit: { fontFamily: fonts.body, fontSize: 11, color: ui.hint, marginTop: 2 },
+  unit: { fontFamily: fonts.body, fontSize: 12, color: ui.sub, marginTop: 4 },
   rowRule: { height: 1, backgroundColor: ui.line, marginHorizontal: 16 },
   sumRule: { height: 1, backgroundColor: ui.line, marginHorizontal: 16, marginTop: 4, marginBottom: 14 },
   sum: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
@@ -238,4 +247,6 @@ const s = StyleSheet.create({
   cSub: { fontFamily: fonts.body, fontSize: 11, color: ui.hint, marginTop: 1 },
   change: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: ui.red },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: "#fff" },
+  outline: { height: 54, marginTop: 10, borderRadius: 14, borderWidth: 1.5, borderColor: ui.btn, alignItems: "center", justifyContent: "center" },
+  outlineText: { fontFamily: fonts.title, fontSize: 15, color: ui.btn },
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ListSkeleton } from "@/components/skeleton";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { supabase } from "@/lib/supabase";
 import { colors, fonts, radius } from "@/lib/theme";
 import { Field } from "@/components/ui";
@@ -345,80 +345,112 @@ export default function Vendors() {
 }
 
 const KINDS = [
-  { id: "preparation", label: "Preparation" },
-  { id: "side", label: "Free side" },
-  { id: "extra", label: "Paid extra" },
-  { id: "beverage", label: "Beverage" },
-  { id: "water", label: "Bottled water" },
+  { id: "preparation", label: "Preparation", hint: "One per line, with its price.\nBoiled 100\nGrilled 110", group: "Preparations" },
+  { id: "side", label: "Free side", hint: "One per line, no price.\nChips\nNsima\nSalad", group: "Sides (free)" },
+  { id: "extra", label: "Paid extra", hint: "One per line, with its price.\nName 20", group: "Paid extras" },
+  { id: "beverage", label: "Beverage", hint: "One per line, with its price.\nCoke 15\nSprite 15", group: "Drinks & Beverages" },
+  { id: "water", label: "Bottled water", hint: "One per line, with its price.\nWater 10", group: "Drinks & Beverages" },
 ] as const;
 
-/** LOKO team: preparations (with prices), free sides, paid extras, beverages and water for one restaurant meal. */
+/**
+ * LOKO team: what a customer sees under "View Options" for one restaurant meal.
+ * Pick the type, type one choice per line (price after the name), tap Add. Several lines are added at once.
+ */
 function OptionsEditor({ vendorId, mealId, rows, onChanged }: { vendorId: string; mealId: string; rows: any[]; onChanged: () => void }) {
   const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("preparation");
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const small = { fontFamily: fonts.bodySemi, fontSize: 12.5, color: colors.adminMuted, marginTop: 10, marginBottom: 6 } as const;
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const small = { fontFamily: fonts.bodySemi, fontSize: 12.5, color: colors.adminMuted, marginTop: 12, marginBottom: 6 } as const;
+  const cur = KINDS.find((k) => k.id === kind)!;
 
   async function add() {
-    const n = name.trim();
-    const p = kind === "side" ? 0 : Number(price);
-    if (!n) return Alert.alert("Choice", "Pick or type a name.");
-    if (kind !== "side" && (!price.trim() || isNaN(p) || p <= 0)) return Alert.alert("Choice", "Enter a price above 0.");
-    const { error } = await supabase
-      .from("vendor_meal_options")
-      .insert({ vendor_id: vendorId, meal_id: mealId, kind, name: n, price: p, sort_order: rows.length });
-    if (error) return Alert.alert("Choice", error.message);
-    setName("");
-    setPrice("");
+    const lines = text.split(/\n|,/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return Alert.alert("Choices", "Type at least one line first.");
+    const batch: any[] = [];
+    for (const line of lines) {
+      let name = line;
+      let price = 0;
+      if (kind !== "side") {
+        const m = line.match(/^(.*?)[\s:=-]*(?:K|ZMW)?\s*(\d+(?:\.\d+)?)\s*$/i);
+        if (!m || !m[1].trim() || Number(m[2]) <= 0) return Alert.alert("Choices", `"${line}" needs a price after the name, for example: ${cur.hint.split("\n")[1] || "Name 20"}`);
+        name = m[1].trim();
+        price = Number(m[2]);
+      }
+      if (kind === "preparation") {
+        const hit = PREPARATIONS.find((p) => p.toLowerCase() === name.toLowerCase());
+        if (!hit) return Alert.alert("Choices", `"${name}" is not a preparation. Use: ${PREPARATIONS.join(", ")}.`);
+        name = hit;
+      }
+      batch.push({ vendor_id: vendorId, meal_id: mealId, kind, name, price, sort_order: rows.length + batch.length });
+    }
+    setBusy(true);
+    const { error } = await supabase.from("vendor_meal_options").insert(batch);
+    setBusy(false);
+    if (error) {
+      return Alert.alert("Choices", /duplicate|unique/i.test(error.message) ? "One of these is already added for this meal." : error.message);
+    }
+    setText("");
     onChanged();
   }
 
   async function toggle(o: any) {
     const { error } = await supabase.from("vendor_meal_options").update({ is_available: !o.is_available }).eq("id", o.id);
-    if (error) Alert.alert("Choice", error.message);
+    if (error) Alert.alert("Choices", error.message);
     onChanged();
   }
 
   async function remove(o: any) {
     const { error } = await supabase.from("vendor_meal_options").delete().eq("id", o.id);
-    if (error) Alert.alert("Choice", error.message);
+    if (error) Alert.alert("Choices", error.message);
     onChanged();
   }
 
-  return (
-    <View style={{ marginTop: 6 }}>
-      <Text style={small}>Preparations, sides, extras and drinks for this meal</Text>
-      {rows.length === 0 ? (
-        <Text style={{ fontFamily: fonts.body, fontSize: 12, color: colors.adminMuted }}>Nothing added yet. Customers see the meal at its price.</Text>
-      ) : null}
-      {rows.map((o) => (
-        <View key={o.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.adminCardBorder }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: fonts.title, fontSize: 13.5, color: colors.adminText, opacity: o.is_available ? 1 : 0.45 }}>
-              {o.name} {o.kind === "side" ? "" : `· K${Number(o.price)}`}
-            </Text>
-            <Text style={{ fontFamily: fonts.body, fontSize: 11.5, color: colors.adminMuted }}>
-              {KINDS.find((k) => k.id === o.kind)?.label}
-              {o.is_available ? "" : " · unavailable"}
-            </Text>
-          </View>
-          <Pressable onPress={() => toggle(o)} hitSlop={8} style={{ marginRight: 14 }}>
-            <Ionicons name={o.is_available ? "toggle" : "toggle-outline"} size={28} color={o.is_available ? "#1F9D55" : "#9A9AA6"} />
-          </Pressable>
-          <Pressable onPress={() => remove(o)} hitSlop={8}>
-            <Ionicons name="trash-outline" size={19} color={colors.adminMuted} />
-          </Pressable>
-        </View>
-      ))}
+  const groups = Array.from(new Set(KINDS.map((k) => k.group)));
 
-      <Text style={small}>Add a choice</Text>
+  return (
+    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: colors.adminCardBorder, paddingTop: 4 }}>
+      <Text style={[small, { fontFamily: fonts.title, fontSize: 14, color: colors.adminText }]}>View Options (what customers choose)</Text>
+      {rows.length === 0 ? (
+        <Text style={{ fontFamily: fonts.body, fontSize: 12, color: colors.adminMuted }}>
+          Nothing added yet. Customers order this meal at its normal price.
+        </Text>
+      ) : null}
+
+      {groups.map((g) => {
+        const list = rows.filter((o) => KINDS.find((k) => k.id === o.kind)?.group === g);
+        if (!list.length) return null;
+        return (
+          <View key={g}>
+            <Text style={small}>{g}</Text>
+            {list.map((o) => (
+              <View key={o.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.adminCardBorder }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.title, fontSize: 13.5, color: colors.adminText, opacity: o.is_available ? 1 : 0.45 }}>
+                    {o.name}
+                    {o.kind === "side" ? "  · free" : `  · K${Number(o.price)}`}
+                  </Text>
+                  {o.is_available ? null : <Text style={{ fontFamily: fonts.body, fontSize: 11.5, color: colors.adminMuted }}>Hidden from customers</Text>}
+                </View>
+                <Pressable onPress={() => toggle(o)} hitSlop={8} style={{ marginRight: 14 }}>
+                  <Ionicons name={o.is_available ? "toggle" : "toggle-outline"} size={28} color={o.is_available ? "#1F9D55" : "#9A9AA6"} />
+                </Pressable>
+                <Pressable onPress={() => remove(o)} hitSlop={8}>
+                  <Ionicons name="trash-outline" size={19} color={colors.adminMuted} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        );
+      })}
+
+      <Text style={small}>Add choices</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {KINDS.map((k) => (
           <Pressable
             key={k.id}
             onPress={() => {
               setKind(k.id);
-              setName("");
+              setText("");
             }}
             style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: kind === k.id ? "#D6263A" : colors.adminCardBorder, backgroundColor: kind === k.id ? "#FDECEE" : "transparent" }}
           >
@@ -426,30 +458,17 @@ function OptionsEditor({ vendorId, mealId, rows, onChanged }: { vendorId: string
           </Pressable>
         ))}
       </View>
-      {kind === "preparation" ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-          {PREPARATIONS.map((p) => (
-            <Pressable
-              key={p}
-              onPress={() => setName(p)}
-              style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: name === p ? "#D6263A" : colors.adminCardBorder, backgroundColor: name === p ? "#FDECEE" : "transparent" }}
-            >
-              <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12.5, color: name === p ? "#D6263A" : colors.adminText }}>{p}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : (
-        <View style={{ marginTop: 6 }}>
-          <Field value={name} onChangeText={setName} placeholder={kind === "side" ? "Side name" : kind === "water" ? "Water name" : "Name"} />
-        </View>
-      )}
-      {kind !== "side" ? (
-        <View style={{ marginTop: 6 }}>
-          <Field value={price} onChangeText={setPrice} placeholder="Price in K" keyboardType="decimal-pad" />
-        </View>
-      ) : null}
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        multiline
+        placeholder={cur.hint}
+        placeholderTextColor={colors.adminMuted}
+        autoCapitalize="words"
+        style={{ marginTop: 10, minHeight: 96, borderWidth: 1, borderColor: colors.adminCardBorder, borderRadius: radius.sm, padding: 12, fontFamily: fonts.body, fontSize: 14, color: colors.adminText, textAlignVertical: "top" }}
+      />
       <View style={{ height: 8 }} />
-      <PrimaryButton label="Add choice" onPress={add} />
+      <PrimaryButton label={busy ? "Adding..." : `Add ${cur.label.toLowerCase()}`} onPress={add} />
     </View>
   );
 }

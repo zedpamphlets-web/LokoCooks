@@ -39,3 +39,9 @@ What changed (customer side only)
 - Account form: the server copy no longer overwrites what the person is typing; the shared text box keeps its own text.
 - Removed the knife and fork icon from Get started.
 - Server wording: send-push, send-sms, create-payment and send-refund now say Loko Cooks (redeploy these four).
+
+## Update 5 (UI polish — Continue Shopping, price display)
+- Basket: added "Continue Shopping" outline button that returns to the current restaurant's menu while keeping the basket intact.
+- Meal screen: moved meal name below the photo, removed price from header, adjusted option pricing display.
+- Restaurant menu: "From" prices for meals with options now use a subtler style.
+- Minor spacing and colour tweaks on unit prices and related elements.
